@@ -64,12 +64,15 @@ page 62003 "D4P BC Environment List"
                 }
                 field("GoGestisoft Installed"; Rec."GoGestisoft Installed")
                 {
+                    Caption = 'GoGestisoft';
                 }
                 field("GoReport Installed"; Rec."GoReport Installed")
                 {
+                    Caption = 'GoReport';
                 }
                 field("AMP Accelerator Installed"; Rec."AMP Accelerator Installed")
                 {
+                    Caption = 'AMP Accelerator';
                 }
                 field("Target Version"; Rec."Target Version")
                 {
@@ -95,25 +98,7 @@ page 62003 "D4P BC Environment List"
                     Style = Favorable;
                     StyleExpr = true;
                 }
-                field("Latest Selectable Date"; Rec."Latest Selectable Date")
-                {
-                    Editable = false;
-                    Style = Favorable;
-                    StyleExpr = true;
-                }
-                field("Expected Availability"; Rec."Expected Availability")
-                {
-                    Editable = false;
-                    Style = Favorable;
-                    StyleExpr = true;
-                }
                 field("Rollout Status"; Rec."Rollout Status")
-                {
-                    Editable = false;
-                    Style = Favorable;
-                    StyleExpr = true;
-                }
-                field("Ignore Update Window"; Rec."Ignore Update Window")
                 {
                     Editable = false;
                     Style = Favorable;
@@ -724,6 +709,22 @@ page 62003 "D4P BC Environment List"
     }
     var
         StateStyleExpr: Text;
+
+    trigger OnOpenPage()
+    var
+        BCEnvironment: Record "D4P BC Environment";
+    begin
+        BCEnvironment.SetRange("Sorting Customer Name", '');
+        if BCEnvironment.FindSet(true) then
+            repeat
+                BCEnvironment.UpdateSortingCustomerName();
+                if BCEnvironment."Sorting Customer Name" <> '' then
+                    BCEnvironment.Modify();
+            until BCEnvironment.Next() = 0;
+
+        Rec.SetCurrentKey("Sorting Customer Name", Name);
+        Rec.Ascending(true);
+    end;
 
     trigger OnAfterGetRecord()
     begin
