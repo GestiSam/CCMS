@@ -432,29 +432,42 @@ page 62003 "D4P BC Environment List"
             {
                 Caption = 'Delete Selected';
                 Image = Delete;
-                ToolTip = 'Delete selected environment records and related data from the local database.';
+                ToolTip = 'Delete selected non-production environment records and related data from the local database. Production environments are skipped.';
                 trigger OnAction()
                 var
                     Environment: Record "D4P BC Environment";
                     EnvironmentHelper: Codeunit "D4P BC Environment Helper";
                     RecordCount: Integer;
+                    SelectedCount: Integer;
                     DeleteQst: Label 'Are you sure you want to delete %1 selected environment record(s) and all related data from the local database?\This will NOT delete the actual environments in Business Central.', Comment = '%1 = Number of selected records';
+                    DeleteSkipProductionQst: Label '%1 Production environment(s) will be skipped.\\Are you sure you want to delete the other %2 selected environment record(s) and all related data from the local database?\This will NOT delete the actual environments in Business Central.', Comment = '%1 = Number of skipped Production records, %2 = Number of records to delete';
+                    OnlyProductionSelectedErr: Label 'Production environments cannot be deleted with this action. Select at least one non-production environment.';
                     EnvironmentRecordsDeletedMsg: Label '%1 environment record(s) and related data deleted from local database.', Comment = '%1 = Number of deleted records';
                 begin
                     CurrPage.SetSelectionFilter(Environment);
-                    RecordCount := Environment.Count();
-                    if RecordCount = 0 then
+                    SelectedCount := Environment.Count();
+                    if SelectedCount = 0 then
                         exit;
 
-                    if Confirm(DeleteQst, false, RecordCount) then begin
-                        if Environment.FindSet() then
-                            repeat
-                                EnvironmentHelper.DeleteLocalEnvironmentData(Environment);
-                                Commit(); // Write changes so we keep each deletion even if something fails
-                            until Environment.Next() = 0;
-                        CurrPage.Update(false);
-                        Message(EnvironmentRecordsDeletedMsg, RecordCount);
-                    end;
+                    Environment.SetFilter(Type, '<>%1', 'Production');
+                    RecordCount := Environment.Count();
+                    if RecordCount = 0 then
+                        Error(OnlyProductionSelectedErr);
+
+                    if RecordCount < SelectedCount then begin
+                        if not Confirm(DeleteSkipProductionQst, false, SelectedCount - RecordCount, RecordCount) then
+                            exit;
+                    end else
+                        if not Confirm(DeleteQst, false, RecordCount) then
+                            exit;
+
+                    if Environment.FindSet() then
+                        repeat
+                            EnvironmentHelper.DeleteLocalEnvironmentData(Environment);
+                            Commit(); // Write changes so we keep each deletion even if something fails
+                        until Environment.Next() = 0;
+                    CurrPage.Update(false);
+                    Message(EnvironmentRecordsDeletedMsg, RecordCount);
                 end;
             }
         }
