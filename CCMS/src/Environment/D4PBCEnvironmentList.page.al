@@ -162,13 +162,11 @@ page 62003 "D4P BC Environment List"
                     FailedCount: Integer;
                     TotalCount: Integer;
                     ErrorMessage: Text;
-                    ErrorMessages: TextBuilder;
                     ConfirmMsg: Label 'This will get environments for %1 tenant(s). Continue?', Comment = '%1 = Number of tenants';
                     NoTenantsMsg: Label 'No tenants to process.';
                     ProcessingMsg: Label 'Processing tenant #1#### of #2#### @3@@@@@@@@@@@@@@@@@@@@@@@@', Comment = '%1 = index, %2 = total tenants, %3 = Progress bar';
                     SuccessMsg: Label 'Successfully processed %1 tenant(s).', Comment = '%1 = Number of processed tenants';
-                    CompletedWithErrorsMsg: Label 'Processed %1 of %2 tenant(s). %3 failed: %4', Comment = '%1 = Successful tenants, %2 = Total tenants, %3 = Failed tenants, %4 = Error details';
-                    TenantErrorMsg: Label 'Customer %1, tenant %2 (%3): %4', Comment = '%1 = Customer No., %2 = Tenant Name, %3 = Tenant ID, %4 = Error message';
+                    CompletedWithErrorsMsg: Label 'Processed %1 of %2 tenant(s). %3 failed. Check the tenant list for errors.', Comment = '%1 = Successful tenants, %2 = Total tenants, %3 = Failed tenants';
                 begin
                     BCTenant.Reset();
                     TotalCount := BCTenant.Count();
@@ -186,18 +184,14 @@ page 62003 "D4P BC Environment List"
                             ProgressDialog.Update(1, ProcessedCount);
                             ProgressDialog.Update(2, TotalCount);
                             ProgressDialog.Update(3, Round(ProcessedCount / TotalCount * 10000, 1));
-                            if not EnvironmentManagement.GetEnvironmentsForTenant(BCTenant, ErrorMessage) then begin
+                            if not EnvironmentManagement.GetEnvironmentsForTenant(BCTenant, ErrorMessage) then
                                 FailedCount += 1;
-                                if FailedCount > 1 then
-                                    ErrorMessages.Append(' | ');
-                                ErrorMessages.Append(StrSubstNo(TenantErrorMsg, BCTenant."Customer No.", BCTenant."Tenant Name", Format(BCTenant."Tenant ID"), ErrorMessage));
-                            end;
                             Commit(); // Keep each tenant's result and fetch status even if a later tenant fails
                         until BCTenant.Next() = 0;
 
                     ProgressDialog.Close();
                     if FailedCount > 0 then
-                        Message(CompletedWithErrorsMsg, ProcessedCount - FailedCount, ProcessedCount, FailedCount, ErrorMessages.ToText())
+                        Message(CompletedWithErrorsMsg, ProcessedCount - FailedCount, ProcessedCount, FailedCount)
                     else
                         Message(SuccessMsg, ProcessedCount);
                     CurrPage.Update(false);
