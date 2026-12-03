@@ -50,6 +50,9 @@ codeunit 62000 "D4P BC Environment Mgt"
             // Update existing environments in place so data from other calls (e.g. update information) is kept
             foreach JsonTokenLoop in JsonArray do begin
                 JsonObjectLoop := JsonTokenLoop.AsObject();
+                if IsSoftDeletedEnvironment(JsonObjectLoop) then
+                    continue;
+
                 if JsonObjectLoop.Get('name', JsonTokenField) then begin
                     EnvironmentName := JsonTokenField.AsValue().AsText();
                     ReturnedEnvironmentNames.Add(EnvironmentName);
@@ -81,6 +84,26 @@ codeunit 62000 "D4P BC Environment Mgt"
 
         SetEnvironmentFetchStatus(BCTenant, '');
         Success := true;
+    end;
+
+    local procedure IsSoftDeletedEnvironment(EnvironmentJson: JsonObject): Boolean
+    var
+        JsonTokenField: JsonToken;
+        JsonValue: JsonValue;
+    begin
+        if EnvironmentJson.Get('status', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            if LowerCase(JsonValue.AsText()) = 'softdeleted' then
+                exit(true);
+        end;
+
+        if EnvironmentJson.Get('SoftDeletedOn', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            if not JsonValue.IsNull() and (JsonValue.AsText() <> '') then
+                exit(true);
+        end;
+
+        exit(false);
     end;
 
     local procedure ApplyEnvironmentJson(EnvironmentJson: JsonObject; var BCEnvironment: Record "D4P BC Environment")
