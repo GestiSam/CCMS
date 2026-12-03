@@ -1,6 +1,7 @@
 namespace D4P.CCMS.Environment;
 
 using D4P.CCMS.Customer;
+using D4P.CCMS.Extension;
 using D4P.CCMS.Telemetry;
 
 table 62002 "D4P BC Environment"
@@ -17,6 +18,11 @@ table 62002 "D4P BC Environment"
             Caption = 'Customer No.';
             TableRelation = "D4P BC Customer";
             ToolTip = 'Specifies the customer number associated with this environment.';
+
+            trigger OnValidate()
+            begin
+                UpdateSortingCustomerName();
+            end;
         }
         field(2; "Tenant ID"; Guid)
         {
@@ -214,6 +220,62 @@ table 62002 "D4P BC Environment"
             FieldClass = FlowField;
             ToolTip = 'Specifies the name of the customer associated with this environment.';
         }
+        field(39; "Environment Version"; Text[20])
+        {
+            Caption = 'Environment Version';
+            Editable = false;
+            ToolTip = 'Specifies the major and minor version of Business Central running in the environment, for example 27.1.';
+        }
+        field(40; "Non-Microsoft Apps"; Integer)
+        {
+            CalcFormula = count("D4P BC Installed App" where("Customer No." = field("Customer No."),
+                                                            "Tenant ID" = field("Tenant ID"),
+                                                            "Environment Name" = field(Name),
+                                                            "App Publisher" = filter(<> 'Microsoft')));
+            Caption = 'Non-Microsoft Apps';
+            Editable = false;
+            FieldClass = FlowField;
+            ToolTip = 'Specifies the number of installed apps that are not published by Microsoft. Select the value to see the apps.';
+        }
+        field(41; "GoGestisoft Installed"; Boolean)
+        {
+            CalcFormula = exist("D4P BC Installed App" where("Customer No." = field("Customer No."),
+                                                            "Tenant ID" = field("Tenant ID"),
+                                                            "Environment Name" = field(Name),
+                                                            "App Name" = filter('@*GoGestisoft*')));
+            Caption = 'GoGestisoft Installed';
+            Editable = false;
+            FieldClass = FlowField;
+            ToolTip = 'Specifies whether GoGestisoft is installed in the environment.';
+        }
+        field(42; "GoReport Installed"; Boolean)
+        {
+            CalcFormula = exist("D4P BC Installed App" where("Customer No." = field("Customer No."),
+                                                            "Tenant ID" = field("Tenant ID"),
+                                                            "Environment Name" = field(Name),
+                                                            "App Name" = filter('@*GoReport*')));
+            Caption = 'GoReport Installed';
+            Editable = false;
+            FieldClass = FlowField;
+            ToolTip = 'Specifies whether GoReport is installed in the environment.';
+        }
+        field(43; "AMP Accelerator Installed"; Boolean)
+        {
+            CalcFormula = exist("D4P BC Installed App" where("Customer No." = field("Customer No."),
+                                                            "Tenant ID" = field("Tenant ID"),
+                                                            "Environment Name" = field(Name),
+                                                            "App Name" = filter('@*AMP Accelerator*')));
+            Caption = 'AMP Accelerator Installed';
+            Editable = false;
+            FieldClass = FlowField;
+            ToolTip = 'Specifies whether AMP Accelerator is installed in the environment.';
+        }
+        field(44; "Sorting Customer Name"; Text[100])
+        {
+            Caption = 'Customer Name (Sorting)';
+            Editable = false;
+            ToolTip = 'Specifies a stored copy of the customer name, used to sort environments by customer.';
+        }
     }
 
     keys
@@ -222,5 +284,41 @@ table 62002 "D4P BC Environment"
         {
             Clustered = true;
         }
+        key(CustomerName; "Sorting Customer Name", Name)
+        {
+        }
     }
+
+    trigger OnInsert()
+    begin
+        UpdateSortingCustomerName();
+    end;
+
+    procedure UpdateSortingCustomerName()
+    var
+        BCCustomer: Record "D4P BC Customer";
+    begin
+        "Sorting Customer Name" := '';
+        if "Customer No." = '' then
+            exit;
+        if BCCustomer.Get("Customer No.") then
+            "Sorting Customer Name" := BCCustomer.Name;
+    end;
+
+    /// <summary>
+    /// Sets Environment Version to the major.minor part of Current Version (e.g. 27.1.12345.0 becomes 27.1).
+    /// </summary>
+    procedure UpdateEnvironmentVersion()
+    var
+        VersionParts: List of [Text];
+    begin
+        "Environment Version" := '';
+        if "Current Version" = '' then
+            exit;
+        VersionParts := "Current Version".Split('.');
+        if VersionParts.Count() >= 2 then
+            "Environment Version" := CopyStr(VersionParts.Get(1) + '.' + VersionParts.Get(2), 1, MaxStrLen("Environment Version"))
+        else
+            "Environment Version" := CopyStr("Current Version", 1, MaxStrLen("Environment Version"));
+    end;
 }

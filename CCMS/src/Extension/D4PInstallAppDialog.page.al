@@ -19,7 +19,7 @@ page 62050 "D4P Install App Dialog"
             group(App)
             {
                 Caption = 'App';
-                field(AppIdField; AppId)
+                field(AppIdField; AppIdText)
                 {
                     Caption = 'App ID';
                     ToolTip = 'Specifies the ID of the AppSource app to install. Use the lookup to select an app that is already installed in another environment.';
@@ -37,15 +37,27 @@ page 62050 "D4P Install App Dialog"
                             exit(false);
 
                         InstalledAppsList.GetRecord(InstalledApp);
-                        AppId := InstalledApp."App ID";
-                        AppName := InstalledApp."App Name";
-                        Text := Format(AppId);
+                        Text := Format(InstalledApp."App ID", 0, 4);
                         exit(true);
                     end;
 
                     trigger OnValidate()
+                    var
+                        InstalledApp: Record "D4P BC Installed App";
+                        InvalidAppIdErr: Label '''%1'' is not a valid app ID. Enter a GUID, for example 2903f07a-b7d9-44d6-b1c0-cfad12009391.', Comment = '%1 = Entered value';
                     begin
+                        Clear(AppId);
                         AppName := '';
+                        AppIdText := DelChr(AppIdText, '<>', ' ');
+                        if AppIdText = '' then
+                            exit;
+                        if not Evaluate(AppId, AppIdText) then
+                            Error(InvalidAppIdErr, AppIdText);
+                        AppIdText := Format(AppId, 0, 4);
+
+                        InstalledApp.SetRange("App ID", AppId);
+                        if InstalledApp.FindFirst() then
+                            AppName := InstalledApp."App Name";
                     end;
                 }
                 field(AppNameField; AppName)
@@ -127,6 +139,7 @@ page 62050 "D4P Install App Dialog"
         UseEnvironmentUpdateWindow: Boolean;
         SelectedEnvironmentCount: Integer;
         AppName: Text[250];
+        AppIdText: Text[50];
         LanguageId: Text[10];
         TargetVersion: Text[50];
 }

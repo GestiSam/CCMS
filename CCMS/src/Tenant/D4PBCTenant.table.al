@@ -160,7 +160,15 @@ table 62001 "D4P BC Tenant"
         if IsNullGuid("Tenant ID") then
             exit;
 
-        Hyperlink(StrSubstNo('https://businesscentral.dynamics.com/%1/admin', "Tenant ID".ToText().ToLower().Replace('{', '').Replace('}', '')));
+        Hyperlink(GetAdminCenterUrl());
+    end;
+
+    procedure GetAdminCenterUrl(): Text
+    begin
+        if IsNullGuid("Tenant ID") then
+            exit('');
+
+        exit(StrSubstNo('https://businesscentral.dynamics.com/%1/admin', "Tenant ID".ToText().ToLower().Replace('{', '').Replace('}', '')));
     end;
 
     procedure GetOAuthClientApplication() OAuthClientApplication: Codeunit "D4P OAuth Appl. Config"

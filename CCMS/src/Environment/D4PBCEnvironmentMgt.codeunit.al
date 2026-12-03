@@ -57,6 +57,7 @@ codeunit 62000 "D4P BC Environment Mgt"
                     if BCEnvironment.Get(BCTenant."Customer No.", BCTenant."Tenant ID", EnvironmentName) then begin
                         PreviousVersion := BCEnvironment."Current Version";
                         ApplyEnvironmentJson(JsonObjectLoop, BCEnvironment);
+                        BCEnvironment.UpdateSortingCustomerName();
                         if BCEnvironment."Current Version" <> PreviousVersion then begin
                             ClearEnvironmentUpdateFields(BCEnvironment);
                             EnvironmentsToRefreshUpdates.Add(BCEnvironment.Name);
@@ -109,6 +110,7 @@ codeunit 62000 "D4P BC Environment Mgt"
         if EnvironmentJson.Get('applicationVersion', JsonTokenField) then begin
             JsonValue := JsonTokenField.AsValue();
             BCEnvironment."Current Version" := JsonValue.AsText();
+            BCEnvironment.UpdateEnvironmentVersion();
         end;
         if EnvironmentJson.Get('friendlyName', JsonTokenField) then begin
             JsonValue := JsonTokenField.AsValue();
@@ -194,6 +196,7 @@ codeunit 62000 "D4P BC Environment Mgt"
         Clear(BCEnvironment.State);
         Clear(BCEnvironment."Country/Region");
         Clear(BCEnvironment."Current Version");
+        Clear(BCEnvironment."Environment Version");
         Clear(BCEnvironment."Friendly Name");
         Clear(BCEnvironment."AAD Tenant ID");
         Clear(BCEnvironment."Web Client Login URL");
@@ -270,11 +273,14 @@ codeunit 62000 "D4P BC Environment Mgt"
     var
         BCEnvironment: Record "D4P BC Environment";
         ProgressDialog: Dialog;
-        TotalCount, ProcessedCount : Integer;
+        TotalCount, ProcessedCount, FailedCount : Integer;
+        ErrorMessage: Text;
+        FailureDetails: TextBuilder;
         ProcessingMsg: Label 'Processing environment #1#### of #2#### @3@@@@@@@@@@@@@@@@@@@@@@@@', Comment = '%1 - Processed count, %2 - Total count, %3 - Percentage complete';
+        SuccessMsg: Label 'Installed apps retrieved for %1 environment(s).', Comment = '%1 = Number of environments';
+        CompletedWithErrorsMsg: Label 'Installed apps retrieved for %1 of %2 environment(s). %3 failed:%4', Comment = '%1 = Successful count, %2 = Total count, %3 = Failed count, %4 = Error details';
+        FailureLineTxt: Label '\%1 - %2: %3', Comment = '%1 = Customer No., %2 = Environment Name, %3 = Error message';
     begin
-        BCEnvironment.SetRange("State", 'Active');
-
         if not BCEnvironment.FindSet() then
             exit;
 
@@ -284,19 +290,41 @@ codeunit 62000 "D4P BC Environment Mgt"
             ProgressDialog.Update(2, TotalCount);
         end;
         repeat
+            ProcessedCount += 1;
             if ShowProgressDialog and GuiAllowed then begin
-                ProcessedCount += 1;
                 ProgressDialog.Update(1, ProcessedCount);
                 ProgressDialog.Update(3, Round(ProcessedCount / TotalCount * 10000, 1));
             end;
-            GetInstalledApps(BCEnvironment);
+            if not GetInstalledAppsForEnvironment(BCEnvironment, ErrorMessage) then begin
+                FailedCount += 1;
+                FailureDetails.Append(StrSubstNo(FailureLineTxt, BCEnvironment."Customer No.", BCEnvironment.Name, ErrorMessage));
+            end;
+            Commit(); // Keep each environment's apps even if a later environment fails
         until BCEnvironment.Next() = 0;
 
-        if ShowProgressDialog and GuiAllowed then
-            ProgressDialog.Close();
+        if not (ShowProgressDialog and GuiAllowed) then
+            exit;
+
+        ProgressDialog.Close();
+        if FailedCount > 0 then
+            Message(CompletedWithErrorsMsg, TotalCount - FailedCount, TotalCount, FailedCount, FailureDetails.ToText())
+        else
+            Message(SuccessMsg, TotalCount);
     end;
 
     procedure GetInstalledApps(var BCEnvironment: Record "D4P BC Environment")
+    var
+        ErrorMessage: Text;
+    begin
+        if not GetInstalledAppsForEnvironment(BCEnvironment, ErrorMessage) then
+            Error(ErrorMessage);
+    end;
+
+    /// <summary>
+    /// Replaces the stored installed apps of an environment with the apps returned by the Admin API.
+    /// Returns false with the error in ErrorMessage when the API call fails; stored apps are kept in that case.
+    /// </summary>
+    procedure GetInstalledAppsForEnvironment(var BCEnvironment: Record "D4P BC Environment"; var ErrorMessage: Text): Boolean
     var
         InstalledApp: Record "D4P BC Installed App";
         BCTenant: Record "D4P BC Tenant";
@@ -306,19 +334,24 @@ codeunit 62000 "D4P BC Environment Mgt"
         JsonToken: JsonToken;
         JsonTokenLoop: JsonToken;
         JsonValue: JsonValue;
-        FailedToFetchErr: Label 'Failed to fetch data from Endpoint: %1', Comment = '%1 = Error message';
+        TenantNotFoundErr: Label 'Tenant %1 was not found for customer %2.', Comment = '%1 = Tenant ID, %2 = Customer No.';
     begin
-        BCTenant.Get(BCEnvironment."Customer No.", BCEnvironment."Tenant ID");
+        ErrorMessage := '';
+        if not BCTenant.Get(BCEnvironment."Customer No.", BCEnvironment."Tenant ID") then begin
+            ErrorMessage := StrSubstNo(TenantNotFoundErr, BCEnvironment."Tenant ID", BCEnvironment."Customer No.");
+            exit(false);
+        end;
+
+        ClearLastError();
+        if not TryGetInstalledAppsResponse(BCTenant, BCEnvironment.Name, JsonResponse) then begin
+            ErrorMessage := GetLastErrorText();
+            exit(false);
+        end;
 
         InstalledApp.SetRange("Customer No.", BCTenant."Customer No.");
         InstalledApp.SetRange("Tenant ID", BCTenant."Tenant ID");
         InstalledApp.SetRange("Environment Name", BCEnvironment.Name);
         InstalledApp.DeleteAll();
-
-        AdminAPIClient.SetTenant(BCTenant);
-        if not AdminAPIClient.Get(
-            '/applications/businesscentral/environments/' + BCEnvironment.Name + '/apps', JsonResponse) then
-            Error(FailedToFetchErr, Format(JsonResponse));
 
         if JsonResponse.Get('value', JsonToken) then begin
             JsonArray := JsonToken.AsArray();
@@ -396,6 +429,17 @@ codeunit 62000 "D4P BC Environment Mgt"
                 InstalledApp.Insert();
             end;
         end;
+        exit(true);
+    end;
+
+    [TryFunction]
+    local procedure TryGetInstalledAppsResponse(BCTenant: Record "D4P BC Tenant"; EnvironmentName: Text; var JsonResponse: JsonObject)
+    var
+        FailedToFetchErr: Label 'Failed to fetch data from Endpoint: %1', Comment = '%1 = Error message';
+    begin
+        AdminAPIClient.SetTenant(BCTenant);
+        if not AdminAPIClient.Get('/applications/businesscentral/environments/' + EnvironmentName + '/apps', JsonResponse) then
+            Error(FailedToFetchErr, Format(JsonResponse));
     end;
 
     procedure GetEnvironmentUpdates(var BCEnvironment: Record "D4P BC Environment"; ShowMessage: Boolean)

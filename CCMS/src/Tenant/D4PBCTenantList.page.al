@@ -24,15 +24,14 @@ page 62002 "D4P BC Tenant List"
                 field("Customer No."; Rec."Customer No.")
                 {
                 }
-                field("Customer Name"; Rec."Customer Name")
-                {
-                    DrillDown = false;
-                }
-                field("Tenant ID"; Rec."Tenant ID")
-                {
-                }
                 field("Tenant Name"; Rec."Tenant Name")
                 {
+                }
+                field(AdminCenterUrl; AdminCenterUrl)
+                {
+                    Caption = 'Admin Center';
+                    ExtendedDatatype = URL;
+                    ToolTip = 'Specifies the link to the Business Central admin center of the tenant.';
                 }
                 field("Partner Center Code"; Rec."Partner Center Code")
                 {
@@ -177,4 +176,12 @@ page 62002 "D4P BC Tenant List"
             Filters = where("Env. Fetch Failed" = const(true));
         }
     }
+
+    var
+        AdminCenterUrl: Text;
+
+    trigger OnAfterGetRecord()
+    begin
+        AdminCenterUrl := Rec.GetAdminCenterUrl();
+    end;
 }

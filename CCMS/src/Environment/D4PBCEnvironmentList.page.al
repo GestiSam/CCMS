@@ -15,7 +15,7 @@ page 62003 "D4P BC Environment List"
     Caption = 'D365BC Environments';
     CardPageId = "D4P BC Environment Card";
     SourceTable = "D4P BC Environment";
-    SourceTableView = sorting("Customer No.", "Tenant ID", Type, Name);
+    SourceTableView = sorting("Sorting Customer Name", Name);
     Editable = false;
     PageType = List;
     UsageCategory = Lists;
@@ -52,10 +52,23 @@ page 62003 "D4P BC Environment List"
                 {
                     StyleExpr = StateStyleExpr;
                 }
-                field("Country/Region"; Rec."Country/Region")
+                field("Environment Version"; Rec."Environment Version")
                 {
                 }
                 field("Current Version"; Rec."Current Version")
+                {
+                }
+                field("Non-Microsoft Apps"; Rec."Non-Microsoft Apps")
+                {
+                    DrillDown = true;
+                }
+                field("GoGestisoft Installed"; Rec."GoGestisoft Installed")
+                {
+                }
+                field("GoReport Installed"; Rec."GoReport Installed")
+                {
+                }
+                field("AMP Accelerator Installed"; Rec."AMP Accelerator Installed")
                 {
                 }
                 field("Target Version"; Rec."Target Version")
@@ -106,18 +119,7 @@ page 62003 "D4P BC Environment List"
                     Style = Favorable;
                     StyleExpr = true;
                 }
-                field("Application Insights String"; Rec."Application Insights String")
-                {
-                    ExtendedDatatype = Masked;
-                    Visible = false;
-                }
                 field("Friendly Name"; Rec."Friendly Name")
-                {
-                }
-                field("Ring Name"; Rec."Ring Name")
-                {
-                }
-                field("Location Name"; Rec."Location Name")
                 {
                 }
                 field("Geo Name"; Rec."Geo Name")
@@ -126,32 +128,6 @@ page 62003 "D4P BC Environment List"
                 field("Web Client Login URL"; Rec."Web Client Login URL")
                 {
                     ExtendedDatatype = URL;
-                }
-                field("Web Service URL"; Rec."Web Service URL")
-                {
-                    ExtendedDatatype = URL;
-                }
-                field("AppSource Apps Update Cadence"; Rec."AppSource Apps Update Cadence")
-                {
-                }
-                field("Platform Version"; Rec."Platform Version")
-                {
-                }
-                field("Telemetry API Key"; Rec."Telemetry API Key")
-                {
-                    ExtendedDatatype = Masked;
-                    Visible = false;
-                }
-                field("Telemetry Application ID"; Rec."Telemetry Application ID")
-                {
-                }
-                field("Telemetry Tenant ID"; Rec."Telemetry Tenant ID")
-                {
-                }
-                field("Telemetry Description"; Rec."Telemetry Description")
-                {
-                    Editable = false;
-                    ToolTip = 'Specifies the Tenant ID for telemetry data access (automatically retrieved from AppInsights Connection Setup).';
                 }
             }
         }
@@ -339,6 +315,22 @@ page 62003 "D4P BC Environment List"
                         exit;
 
                     EnvironmentManagement.SetTargetVersionForEnvironments(SelectedEnvironment, TargetVersion, SelectedDate, ExpectedMonth, ExpectedYear);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(GetAllApps)
+            {
+                Caption = 'Get All Apps';
+                Image = RefreshLines;
+                ToolTip = 'Refreshes the installed apps of all environments.';
+                trigger OnAction()
+                var
+                    EnvironmentManagement: Codeunit "D4P BC Environment Mgt";
+                    GetAllAppsQst: Label 'Do you want to refresh the installed apps of all environments?';
+                begin
+                    if not Confirm(GetAllAppsQst, true) then
+                        exit;
+                    EnvironmentManagement.GetAllInstalledApps(true);
                     CurrPage.Update(false);
                 end;
             }
@@ -659,6 +651,9 @@ page 62003 "D4P BC Environment List"
                 actionref(InstalledAppsPromoted; InstalledApps)
                 {
                 }
+                actionref(GetAllAppsPromoted; GetAllApps)
+                {
+                }
                 actionref(InstallAppSourceAppPromoted; InstallAppSourceApp)
                 {
                 }
@@ -737,9 +732,5 @@ page 62003 "D4P BC Environment List"
             StateStyleExpr := Format(PageStyle::Unfavorable)
         else
             StateStyleExpr := Format(PageStyle::Standard);
-
-        // Calculate flowfields for telemetry information
-        if Rec."Application Insights String" <> '' then
-            Rec.CalcFields("Telemetry API Key", "Telemetry Application ID", "Telemetry Tenant ID", "Telemetry Description");
     end;
 }

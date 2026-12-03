@@ -199,6 +199,16 @@ table 62000 "D4P BC Customer"
         end;
     end;
 
+    trigger OnModify()
+    var
+        BCEnvironment: Record "D4P BC Environment";
+    begin
+        if Name = xRec.Name then
+            exit;
+        BCEnvironment.SetRange("Customer No.", "No.");
+        BCEnvironment.ModifyAll("Sorting Customer Name", Name);
+    end;
+
     var
         CCMSSetup: Record "D4P BC Setup";
         PostCode: Record "Post Code";
