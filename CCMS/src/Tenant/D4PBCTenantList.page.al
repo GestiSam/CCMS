@@ -13,6 +13,7 @@ page 62002 "D4P BC Tenant List"
     Editable = false;
     PageType = List;
     SourceTable = "D4P BC Tenant";
+    SourceTableView = sorting("Tenant Name");
     UsageCategory = Lists;
 
     layout

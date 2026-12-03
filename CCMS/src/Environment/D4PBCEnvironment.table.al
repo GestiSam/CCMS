@@ -253,11 +253,11 @@ table 62002 "D4P BC Environment"
             CalcFormula = exist("D4P BC Installed App" where("Customer No." = field("Customer No."),
                                                             "Tenant ID" = field("Tenant ID"),
                                                             "Environment Name" = field(Name),
-                                                            "App Name" = filter('@*GoReport*')));
-            Caption = 'GoReport Installed';
+                                                            "App Name" = filter('@*GoGestisoft Report*')));
+            Caption = 'GoGestisoft Report Installed';
             Editable = false;
             FieldClass = FlowField;
-            ToolTip = 'Specifies whether GoReport is installed in the environment.';
+            ToolTip = 'Specifies whether GoGestisoft Report is installed in the environment.';
         }
         field(43; "AMP Accelerator Installed"; Boolean)
         {

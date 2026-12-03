@@ -138,6 +138,9 @@ table 62001 "D4P BC Tenant"
         {
             Clustered = true;
         }
+        key(TenantName; "Tenant Name")
+        {
+        }
     }
 
     /// <summary>
