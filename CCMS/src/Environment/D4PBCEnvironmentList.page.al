@@ -418,16 +418,26 @@ page 62003 "D4P BC Environment List"
                 trigger OnAction()
                 var
                     SelectedEnvironment: Record "D4P BC Environment";
-                    InstallAppSourceAppReport: Report "D4P Install AppSource App";
+                    EnvironmentManagement: Codeunit "D4P BC Environment Mgt";
+                    InstallAppDialog: Page "D4P Install App Dialog";
+                    AppId: Guid;
+                    InstallDependencies: Boolean;
+                    UseEnvironmentUpdateWindow: Boolean;
+                    LanguageId: Text;
+                    TargetVersion: Text;
                     NoEnvironmentsSelectedErr: Label 'Select at least one environment.';
                 begin
                     CurrPage.SetSelectionFilter(SelectedEnvironment);
                     if SelectedEnvironment.IsEmpty() then
                         Error(NoEnvironmentsSelectedErr);
 
-                    InstallAppSourceAppReport.SetTableView(SelectedEnvironment);
-                    InstallAppSourceAppReport.UseRequestPage(true);
-                    InstallAppSourceAppReport.RunModal();
+                    InstallAppDialog.SetSelectedEnvironmentCount(SelectedEnvironment.Count());
+                    if InstallAppDialog.RunModal() <> Action::OK then
+                        exit;
+
+                    InstallAppDialog.GetInstallOptions(AppId, TargetVersion, LanguageId, UseEnvironmentUpdateWindow, InstallDependencies);
+                    EnvironmentManagement.InstallAppSourceAppOnEnvironments(
+                        SelectedEnvironment, AppId, TargetVersion, LanguageId, UseEnvironmentUpdateWindow, InstallDependencies);
                 end;
             }
             action(RenameEnvironment)

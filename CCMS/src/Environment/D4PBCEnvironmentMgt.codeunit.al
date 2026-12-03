@@ -26,14 +26,16 @@ codeunit 62000 "D4P BC Environment Mgt"
     procedure GetEnvironmentsForTenant(var BCTenant: Record "D4P BC Tenant"; var ErrorMessage: Text) Success: Boolean
     var
         BCEnvironment: Record "D4P BC Environment";
+        EnvironmentsToRefreshUpdates: List of [Text];
+        ReturnedEnvironmentNames: List of [Text];
         JsonArray: JsonArray;
         JsonObjectLoop: JsonObject;
         JsonResponse: JsonObject;
-        JsonVersionDetails: JsonObject;
         JsonToken: JsonToken;
         JsonTokenField: JsonToken;
         JsonTokenLoop: JsonToken;
-        JsonValue: JsonValue;
+        EnvironmentName: Text;
+        PreviousVersion: Text;
     begin
         ClearLastError();
         if not TryGetEnvironmentResponse(BCTenant, JsonResponse) then begin
@@ -42,123 +44,208 @@ codeunit 62000 "D4P BC Environment Mgt"
             exit(false);
         end;
 
-        BCEnvironment.SetRange("Customer No.", BCTenant."Customer No.");
-        BCEnvironment.SetRange("Tenant ID", BCTenant."Tenant ID");
-        BCEnvironment.DeleteAll();
-
         if JsonResponse.Get('value', JsonToken) then begin
             JsonArray := JsonToken.AsArray();
-            BCEnvironment.Init();
-            BCEnvironment."Customer No." := BCTenant."Customer No.";
-            BCEnvironment."Tenant ID" := BCTenant."Tenant ID";
 
+            // Update existing environments in place so data from other calls (e.g. update information) is kept
             foreach JsonTokenLoop in JsonArray do begin
                 JsonObjectLoop := JsonTokenLoop.AsObject();
                 if JsonObjectLoop.Get('name', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    BCEnvironment.Name := JsonValue.AsText();
-                end;
-                if JsonObjectLoop.Get('applicationFamily', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    BCEnvironment."Application Family" := JsonValue.AsText();
-                end;
-                if JsonObjectLoop.Get('type', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    BCEnvironment.Type := JsonValue.AsText();
-                end;
-                if JsonObjectLoop.Get('status', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    BCEnvironment.State := JsonValue.AsText();
-                end;
-                if JsonObjectLoop.Get('countryCode', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    BCEnvironment."Country/Region" := JsonValue.AsText();
-                end;
-                if JsonObjectLoop.Get('applicationVersion', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    BCEnvironment."Current Version" := JsonValue.AsText();
-                end;
-                if JsonObjectLoop.Get('friendlyName', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    BCEnvironment."Friendly Name" := JsonValue.AsText();
-                end;
-                if JsonObjectLoop.Get('aadTenantId', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    if not Evaluate(BCEnvironment."AAD Tenant ID", JsonValue.AsText()) then
-                        BCEnvironment."AAD Tenant ID" := CreateGuid(); // Fallback if evaluation fails
-                end;
-                if JsonObjectLoop.Get('webClientLoginUrl', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    BCEnvironment."Web Client Login URL" := JsonValue.AsText();
-                end;
-                if JsonObjectLoop.Get('webServiceUrl', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    BCEnvironment."Web Service URL" := JsonValue.AsText();
-                end;
-                if JsonObjectLoop.Get('locationName', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    BCEnvironment."Location Name" := JsonValue.AsText();
-                end;
-                if JsonObjectLoop.Get('geoName', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    BCEnvironment."Geo Name" := JsonValue.AsText();
-                end;
-                if JsonObjectLoop.Get('ringName', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    BCEnvironment."Ring Name" := JsonValue.AsText();
-                end;
-                if JsonObjectLoop.Get('appInsightsKey', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    BCEnvironment."Application Insights String" := JsonValue.AsText();
-                end;
-                if JsonObjectLoop.Get('SoftDeletedOn', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    if not Evaluate(BCEnvironment."Soft Deleted On", JsonValue.AsText()) then
-                        BCEnvironment."Soft Deleted On" := 0DT; // Clear if evaluation fails
-                end;
-                if JsonObjectLoop.Get('HardDeletePendingOn', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    if not Evaluate(BCEnvironment."Hard Delete Pending On", JsonValue.AsText()) then
-                        BCEnvironment."Hard Delete Pending On" := 0DT; // Clear if evaluation fails
-                end;
-                if JsonObjectLoop.Get('DeleteReason', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    BCEnvironment."Delete Reason" := JsonValue.AsText();
-                end;
-                if JsonObjectLoop.Get('appSourceAppsUpdateCadence', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    BCEnvironment."AppSource Apps Update Cadence" := JsonValue.AsText();
-                end;
-                if JsonObjectLoop.Get('platformVersion', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    BCEnvironment."Platform Version" := JsonValue.AsText();
-                end;
-                if JsonObjectLoop.Get('linkedPowerPlatformEnvironmentId', JsonTokenField) then begin
-                    JsonValue := JsonTokenField.AsValue();
-                    BCEnvironment."Linked PowerPlatform Env ID" := JsonValue.AsText();
-                end;
-                // Handle nested versionDetails object
-                if JsonObjectLoop.Get('versionDetails', JsonTokenField) then
-                    if JsonTokenField.IsObject() then begin
-                        JsonVersionDetails := JsonTokenField.AsObject();
-                        if JsonVersionDetails.Get('gracePeriodStartDate', JsonTokenField) then begin
-                            JsonValue := JsonTokenField.AsValue();
-                            if not Evaluate(BCEnvironment."Grace Period Start Date", JsonValue.AsText()) then
-                                BCEnvironment."Grace Period Start Date" := 0DT; // Clear if evaluation fails
-                        end;
-                        if JsonVersionDetails.Get('enforcedUpdatePeriodStartDate', JsonTokenField) then begin
-                            JsonValue := JsonTokenField.AsValue();
-                            if not Evaluate(BCEnvironment."Enforced Update Period Start", JsonValue.AsText()) then
-                                BCEnvironment."Enforced Update Period Start" := 0DT; // Clear if evaluation fails
-                        end;
-                    end;
+                    EnvironmentName := JsonTokenField.AsValue().AsText();
+                    ReturnedEnvironmentNames.Add(EnvironmentName);
 
-                BCEnvironment.Insert();
+                    if BCEnvironment.Get(BCTenant."Customer No.", BCTenant."Tenant ID", EnvironmentName) then begin
+                        PreviousVersion := BCEnvironment."Current Version";
+                        ApplyEnvironmentJson(JsonObjectLoop, BCEnvironment);
+                        if BCEnvironment."Current Version" <> PreviousVersion then begin
+                            ClearEnvironmentUpdateFields(BCEnvironment);
+                            EnvironmentsToRefreshUpdates.Add(BCEnvironment.Name);
+                        end;
+                        BCEnvironment.Modify();
+                    end else begin
+                        BCEnvironment.Init();
+                        BCEnvironment."Customer No." := BCTenant."Customer No.";
+                        BCEnvironment."Tenant ID" := BCTenant."Tenant ID";
+                        BCEnvironment.Name := CopyStr(EnvironmentName, 1, MaxStrLen(BCEnvironment.Name));
+                        ApplyEnvironmentJson(JsonObjectLoop, BCEnvironment);
+                        BCEnvironment.Insert();
+                        EnvironmentsToRefreshUpdates.Add(BCEnvironment.Name);
+                    end;
+                end;
             end;
+
+            DeleteEnvironmentsNotReturned(BCTenant, ReturnedEnvironmentNames);
+            RefreshEnvironmentUpdates(BCTenant, EnvironmentsToRefreshUpdates);
         end;
 
         SetEnvironmentFetchStatus(BCTenant, '');
         Success := true;
+    end;
+
+    local procedure ApplyEnvironmentJson(EnvironmentJson: JsonObject; var BCEnvironment: Record "D4P BC Environment")
+    var
+        JsonVersionDetails: JsonObject;
+        JsonTokenField: JsonToken;
+        JsonValue: JsonValue;
+    begin
+        ClearEnvironmentApiFields(BCEnvironment);
+
+        if EnvironmentJson.Get('applicationFamily', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            BCEnvironment."Application Family" := JsonValue.AsText();
+        end;
+        if EnvironmentJson.Get('type', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            BCEnvironment.Type := JsonValue.AsText();
+        end;
+        if EnvironmentJson.Get('status', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            BCEnvironment.State := JsonValue.AsText();
+        end;
+        if EnvironmentJson.Get('countryCode', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            BCEnvironment."Country/Region" := JsonValue.AsText();
+        end;
+        if EnvironmentJson.Get('applicationVersion', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            BCEnvironment."Current Version" := JsonValue.AsText();
+        end;
+        if EnvironmentJson.Get('friendlyName', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            BCEnvironment."Friendly Name" := JsonValue.AsText();
+        end;
+        if EnvironmentJson.Get('aadTenantId', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            if not Evaluate(BCEnvironment."AAD Tenant ID", JsonValue.AsText()) then
+                BCEnvironment."AAD Tenant ID" := CreateGuid(); // Fallback if evaluation fails
+        end;
+        if EnvironmentJson.Get('webClientLoginUrl', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            BCEnvironment."Web Client Login URL" := JsonValue.AsText();
+        end;
+        if EnvironmentJson.Get('webServiceUrl', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            BCEnvironment."Web Service URL" := JsonValue.AsText();
+        end;
+        if EnvironmentJson.Get('locationName', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            BCEnvironment."Location Name" := JsonValue.AsText();
+        end;
+        if EnvironmentJson.Get('geoName', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            BCEnvironment."Geo Name" := JsonValue.AsText();
+        end;
+        if EnvironmentJson.Get('ringName', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            BCEnvironment."Ring Name" := JsonValue.AsText();
+        end;
+        if EnvironmentJson.Get('appInsightsKey', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            BCEnvironment."Application Insights String" := JsonValue.AsText();
+        end;
+        if EnvironmentJson.Get('SoftDeletedOn', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            if not Evaluate(BCEnvironment."Soft Deleted On", JsonValue.AsText()) then
+                BCEnvironment."Soft Deleted On" := 0DT; // Clear if evaluation fails
+        end;
+        if EnvironmentJson.Get('HardDeletePendingOn', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            if not Evaluate(BCEnvironment."Hard Delete Pending On", JsonValue.AsText()) then
+                BCEnvironment."Hard Delete Pending On" := 0DT; // Clear if evaluation fails
+        end;
+        if EnvironmentJson.Get('DeleteReason', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            BCEnvironment."Delete Reason" := JsonValue.AsText();
+        end;
+        if EnvironmentJson.Get('appSourceAppsUpdateCadence', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            BCEnvironment."AppSource Apps Update Cadence" := JsonValue.AsText();
+        end;
+        if EnvironmentJson.Get('platformVersion', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            BCEnvironment."Platform Version" := JsonValue.AsText();
+        end;
+        if EnvironmentJson.Get('linkedPowerPlatformEnvironmentId', JsonTokenField) then begin
+            JsonValue := JsonTokenField.AsValue();
+            BCEnvironment."Linked PowerPlatform Env ID" := JsonValue.AsText();
+        end;
+        // Handle nested versionDetails object
+        if EnvironmentJson.Get('versionDetails', JsonTokenField) then
+            if JsonTokenField.IsObject() then begin
+                JsonVersionDetails := JsonTokenField.AsObject();
+                if JsonVersionDetails.Get('gracePeriodStartDate', JsonTokenField) then begin
+                    JsonValue := JsonTokenField.AsValue();
+                    if not Evaluate(BCEnvironment."Grace Period Start Date", JsonValue.AsText()) then
+                        BCEnvironment."Grace Period Start Date" := 0DT; // Clear if evaluation fails
+                end;
+                if JsonVersionDetails.Get('enforcedUpdatePeriodStartDate', JsonTokenField) then begin
+                    JsonValue := JsonTokenField.AsValue();
+                    if not Evaluate(BCEnvironment."Enforced Update Period Start", JsonValue.AsText()) then
+                        BCEnvironment."Enforced Update Period Start" := 0DT; // Clear if evaluation fails
+                end;
+            end;
+    end;
+
+    // Clears the fields filled from the environments endpoint so values the API no longer returns don't linger
+    local procedure ClearEnvironmentApiFields(var BCEnvironment: Record "D4P BC Environment")
+    begin
+        Clear(BCEnvironment."Application Family");
+        Clear(BCEnvironment.Type);
+        Clear(BCEnvironment.State);
+        Clear(BCEnvironment."Country/Region");
+        Clear(BCEnvironment."Current Version");
+        Clear(BCEnvironment."Friendly Name");
+        Clear(BCEnvironment."AAD Tenant ID");
+        Clear(BCEnvironment."Web Client Login URL");
+        Clear(BCEnvironment."Web Service URL");
+        Clear(BCEnvironment."Location Name");
+        Clear(BCEnvironment."Geo Name");
+        Clear(BCEnvironment."Ring Name");
+        Clear(BCEnvironment."Application Insights String");
+        Clear(BCEnvironment."Soft Deleted On");
+        Clear(BCEnvironment."Hard Delete Pending On");
+        Clear(BCEnvironment."Delete Reason");
+        Clear(BCEnvironment."AppSource Apps Update Cadence");
+        Clear(BCEnvironment."Platform Version");
+        Clear(BCEnvironment."Linked PowerPlatform Env ID");
+        Clear(BCEnvironment."Grace Period Start Date");
+        Clear(BCEnvironment."Enforced Update Period Start");
+    end;
+
+    local procedure ClearEnvironmentUpdateFields(var BCEnvironment: Record "D4P BC Environment")
+    begin
+        Clear(BCEnvironment."Target Version");
+        Clear(BCEnvironment."Selected DateTime");
+        Clear(BCEnvironment."Latest Selectable Date");
+        Clear(BCEnvironment."Ignore Update Window");
+        Clear(BCEnvironment."Rollout Status");
+        Clear(BCEnvironment."Target Version Type");
+        Clear(BCEnvironment."Expected Availability");
+        Clear(BCEnvironment.Available);
+    end;
+
+    local procedure DeleteEnvironmentsNotReturned(BCTenant: Record "D4P BC Tenant"; ReturnedEnvironmentNames: List of [Text])
+    var
+        BCEnvironment: Record "D4P BC Environment";
+    begin
+        BCEnvironment.SetRange("Customer No.", BCTenant."Customer No.");
+        BCEnvironment.SetRange("Tenant ID", BCTenant."Tenant ID");
+        if BCEnvironment.FindSet(true) then
+            repeat
+                if not ReturnedEnvironmentNames.Contains(BCEnvironment.Name) then
+                    BCEnvironment.Delete();
+            until BCEnvironment.Next() = 0;
+    end;
+
+    local procedure RefreshEnvironmentUpdates(BCTenant: Record "D4P BC Tenant"; EnvironmentNames: List of [Text])
+    var
+        BCEnvironment: Record "D4P BC Environment";
+        EnvironmentName: Text;
+    begin
+        foreach EnvironmentName in EnvironmentNames do
+            if BCEnvironment.Get(BCTenant."Customer No.", BCTenant."Tenant ID", EnvironmentName) then
+                if BCEnvironment.State = 'Active' then
+                    GetEnvironmentUpdates(BCEnvironment, false);
     end;
 
     local procedure SetEnvironmentFetchStatus(var BCTenant: Record "D4P BC Tenant"; ErrorMessage: Text)
@@ -583,6 +670,64 @@ codeunit 62000 "D4P BC Environment Mgt"
             AppUpdateNotification.Send();
         end else
             Message(AppUpdateScheduledMsg, InstalledApp."App Name", InstalledApp."Available Update Version");
+    end;
+
+    /// <summary>
+    /// Schedules the installation of an AppSource app on every environment in SelectedEnvironment and shows a summary.
+    /// Environments that are not active are skipped; failures are collected instead of stopping the run.
+    /// </summary>
+    procedure InstallAppSourceAppOnEnvironments(var SelectedEnvironment: Record "D4P BC Environment"; AppId: Guid; TargetVersion: Text; LanguageId: Text; UseEnvironmentUpdateWindow: Boolean; InstallOrUpdateNeededDependencies: Boolean)
+    var
+        ProgressDialog: Dialog;
+        FailedCount: Integer;
+        ProcessedCount: Integer;
+        ScheduledCount: Integer;
+        SkippedCount: Integer;
+        TotalCount: Integer;
+        ErrorMessage: Text;
+        FailureDetails: TextBuilder;
+        FailureLineTxt: Label '\%1: %2', Comment = '%1 = Environment Name, %2 = Error message';
+        FailuresMsg: Label '%1\\Failures:%2', Comment = '%1 = Summary, %2 = Failure details';
+        ProcessingMsg: Label 'Installing app on environment #1#### of #2####\Environment: #3####################', Comment = '%1 - Processed count, %2 - Total count, %3 - Environment name';
+        SummaryMsg: Label 'Install requests scheduled: %1\Failed: %2\Skipped (not active): %3', Comment = '%1 = Scheduled count, %2 = Failed count, %3 = Skipped count';
+        Summary: Text;
+    begin
+        if not SelectedEnvironment.FindSet() then
+            exit;
+
+        TotalCount := SelectedEnvironment.Count();
+        if GuiAllowed then begin
+            ProgressDialog.Open(ProcessingMsg);
+            ProgressDialog.Update(2, TotalCount);
+        end;
+
+        repeat
+            ProcessedCount += 1;
+            if GuiAllowed then begin
+                ProgressDialog.Update(1, ProcessedCount);
+                ProgressDialog.Update(3, SelectedEnvironment.Name);
+            end;
+
+            if SelectedEnvironment.State <> 'Active' then
+                SkippedCount += 1
+            else
+                if InstallAppSourceApp(SelectedEnvironment, AppId, TargetVersion, LanguageId, UseEnvironmentUpdateWindow, InstallOrUpdateNeededDependencies, ErrorMessage) then
+                    ScheduledCount += 1
+                else begin
+                    FailedCount += 1;
+                    FailureDetails.Append(StrSubstNo(FailureLineTxt, SelectedEnvironment.Name, ErrorMessage));
+                end;
+        until SelectedEnvironment.Next() = 0;
+
+        if not GuiAllowed then
+            exit;
+
+        ProgressDialog.Close();
+        Summary := StrSubstNo(SummaryMsg, ScheduledCount, FailedCount, SkippedCount);
+        if FailedCount > 0 then
+            Message(FailuresMsg, Summary, FailureDetails.ToText())
+        else
+            Message('%1', Summary);
     end;
 
     /// <summary>
