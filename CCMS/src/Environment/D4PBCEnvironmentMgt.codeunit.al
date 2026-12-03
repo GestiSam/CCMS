@@ -38,6 +38,7 @@ codeunit 62000 "D4P BC Environment Mgt"
         ClearLastError();
         if not TryGetEnvironmentResponse(BCTenant, JsonResponse) then begin
             ErrorMessage := GetLastErrorText();
+            SetEnvironmentFetchStatus(BCTenant, ErrorMessage);
             exit(false);
         end;
 
@@ -156,7 +157,16 @@ codeunit 62000 "D4P BC Environment Mgt"
             end;
         end;
 
+        SetEnvironmentFetchStatus(BCTenant, '');
         Success := true;
+    end;
+
+    local procedure SetEnvironmentFetchStatus(var BCTenant: Record "D4P BC Tenant"; ErrorMessage: Text)
+    begin
+        BCTenant."Env. Fetch Failed" := ErrorMessage <> '';
+        BCTenant."Env. Fetch Error" := CopyStr(ErrorMessage, 1, MaxStrLen(BCTenant."Env. Fetch Error"));
+        BCTenant."Last Env. Fetch" := CurrentDateTime();
+        BCTenant.Modify();
     end;
 
     [TryFunction]
@@ -573,6 +583,61 @@ codeunit 62000 "D4P BC Environment Mgt"
             AppUpdateNotification.Send();
         end else
             Message(AppUpdateScheduledMsg, InstalledApp."App Name", InstalledApp."Available Update Version");
+    end;
+
+    /// <summary>
+    /// Schedules the installation of an AppSource (global) app on an environment through the Admin API.
+    /// Returns false and the API error in ErrorMessage instead of raising an error, so callers can process multiple environments.
+    /// </summary>
+    procedure InstallAppSourceApp(var BCEnvironment: Record "D4P BC Environment"; AppId: Guid; TargetVersion: Text; LanguageId: Text; UseEnvironmentUpdateWindow: Boolean; InstallOrUpdateNeededDependencies: Boolean; var ErrorMessage: Text): Boolean
+    var
+        BCTenant: Record "D4P BC Tenant";
+        JsonObject: JsonObject;
+        ResponseText: Text;
+    begin
+        ErrorMessage := '';
+        BCTenant.Get(BCEnvironment."Customer No.", BCEnvironment."Tenant ID");
+
+        if TargetVersion <> '' then
+            JsonObject.Add('targetVersion', TargetVersion);
+        if LanguageId <> '' then
+            JsonObject.Add('languageId', LanguageId);
+        JsonObject.Add('useEnvironmentUpdateWindow', UseEnvironmentUpdateWindow);
+        JsonObject.Add('allowPreviewVersion', false);
+        JsonObject.Add('installOrUpdateNeededDependencies', InstallOrUpdateNeededDependencies);
+        JsonObject.Add('acceptIsvEula', true);
+
+        ClearLastError();
+        if not TryPostInstallApp(BCTenant, BCEnvironment.Name, AppId, JsonObject, ResponseText) then begin
+            ErrorMessage := GetLastErrorText();
+            exit(false);
+        end;
+        exit(true);
+    end;
+
+    [TryFunction]
+    local procedure TryPostInstallApp(BCTenant: Record "D4P BC Tenant"; EnvironmentName: Text; AppId: Guid; RequestBody: JsonObject; var ResponseText: Text)
+    var
+        FailedToInstallErr: Label 'Failed to install app: %1', Comment = '%1 = Error message';
+    begin
+        AdminAPIClient.SetTenant(BCTenant);
+        if not AdminAPIClient.Post(
+            '/applications/businesscentral/environments/' + EnvironmentName + '/apps/' + Format(AppId, 0, 4) + '/install',
+            RequestBody, ResponseText)
+        then
+            Error(FailedToInstallErr, GetApiErrorMessage(ResponseText));
+    end;
+
+    local procedure GetApiErrorMessage(ResponseText: Text): Text
+    var
+        ResponseJson: JsonObject;
+        MessageToken: JsonToken;
+    begin
+        if ResponseJson.ReadFrom(ResponseText) then
+            if ResponseJson.Get('message', MessageToken) then
+                if MessageToken.IsValue() then
+                    exit(MessageToken.AsValue().AsText());
+        exit(ResponseText);
     end;
 
     procedure CreateNewBCEnvironment(var BCTenant: Record "D4P BC Tenant"; EnvironmentName: Text[100]; Localization: Code[2]; EnvironmentType: Enum "D4P Environment Type")

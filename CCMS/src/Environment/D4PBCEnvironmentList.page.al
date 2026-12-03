@@ -231,6 +231,7 @@ page 62003 "D4P BC Environment List"
                                     ErrorMessages.Append(' | ');
                                 ErrorMessages.Append(StrSubstNo(TenantErrorMsg, BCTenant."Customer No.", BCTenant."Tenant Name", Format(BCTenant."Tenant ID"), ErrorMessage));
                             end;
+                            Commit(); // Keep each tenant's result and fetch status even if a later tenant fails
                         until BCTenant.Next() = 0;
 
                     ProgressDialog.Close();
@@ -407,6 +408,26 @@ page 62003 "D4P BC Environment List"
                         until SelectedEnvironment.Next() = 0;
 
                     Message(CopiesScheduledMsg, SelectedCount, NewEnvironmentName);
+                end;
+            }
+            action(InstallAppSourceApp)
+            {
+                Caption = 'Install AppSource App';
+                Image = NewItem;
+                ToolTip = 'Install an AppSource app on all selected environments.';
+                trigger OnAction()
+                var
+                    SelectedEnvironment: Record "D4P BC Environment";
+                    InstallAppSourceAppReport: Report "D4P Install AppSource App";
+                    NoEnvironmentsSelectedErr: Label 'Select at least one environment.';
+                begin
+                    CurrPage.SetSelectionFilter(SelectedEnvironment);
+                    if SelectedEnvironment.IsEmpty() then
+                        Error(NoEnvironmentsSelectedErr);
+
+                    InstallAppSourceAppReport.SetTableView(SelectedEnvironment);
+                    InstallAppSourceAppReport.UseRequestPage(true);
+                    InstallAppSourceAppReport.RunModal();
                 end;
             }
             action(RenameEnvironment)
@@ -626,6 +647,9 @@ page 62003 "D4P BC Environment List"
             {
                 Caption = 'App Tasks';
                 actionref(InstalledAppsPromoted; InstalledApps)
+                {
+                }
+                actionref(InstallAppSourceAppPromoted; InstallAppSourceApp)
                 {
                 }
             }

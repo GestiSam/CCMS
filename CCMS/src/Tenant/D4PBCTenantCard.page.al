@@ -36,6 +36,22 @@ page 62011 "D4P BC Tenant Card"
                 {
                 }
             }
+            group(EnvironmentFetch)
+            {
+                Caption = 'Environment Fetch';
+                field("Env. Fetch Failed"; Rec."Env. Fetch Failed")
+                {
+                }
+                field("Env. Fetch Error"; Rec."Env. Fetch Error")
+                {
+                    MultiLine = true;
+                    Style = Unfavorable;
+                    StyleExpr = Rec."Env. Fetch Failed";
+                }
+                field("Last Env. Fetch"; Rec."Last Env. Fetch")
+                {
+                }
+            }
             group(Authentication)
             {
                 Caption = 'Authentication';

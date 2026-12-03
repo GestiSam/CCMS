@@ -37,6 +37,18 @@ page 62002 "D4P BC Tenant List"
                 field("Partner Center Code"; Rec."Partner Center Code")
                 {
                 }
+                field("Env. Fetch Failed"; Rec."Env. Fetch Failed")
+                {
+                }
+                field("Env. Fetch Error"; Rec."Env. Fetch Error")
+                {
+                    Style = Unfavorable;
+                    StyleExpr = Rec."Env. Fetch Failed";
+                }
+                field("Last Env. Fetch"; Rec."Last Env. Fetch")
+                {
+                    Visible = false;
+                }
             }
         }
         area(FactBoxes)
@@ -154,6 +166,15 @@ page 62002 "D4P BC Tenant List"
                 {
                 }
             }
+        }
+    }
+
+    views
+    {
+        view(EnvironmentFetchErrors)
+        {
+            Caption = 'Environment Fetch Errors';
+            Filters = where("Env. Fetch Failed" = const(true));
         }
     }
 }

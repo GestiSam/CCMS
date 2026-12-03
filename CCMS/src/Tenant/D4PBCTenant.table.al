@@ -112,6 +112,24 @@ table 62001 "D4P BC Tenant"
             TableRelation = "D4P BC Partner Center".Code;
             ValidateTableRelation = true;
         }
+        field(13; "Env. Fetch Failed"; Boolean)
+        {
+            Caption = 'Environment Fetch Failed';
+            Editable = false;
+            ToolTip = 'Specifies whether the last attempt to get environments for this tenant failed.';
+        }
+        field(14; "Env. Fetch Error"; Text[2048])
+        {
+            Caption = 'Environment Fetch Error';
+            Editable = false;
+            ToolTip = 'Specifies the error returned by the last failed attempt to get environments for this tenant.';
+        }
+        field(15; "Last Env. Fetch"; DateTime)
+        {
+            Caption = 'Last Environment Fetch';
+            Editable = false;
+            ToolTip = 'Specifies when environments were last requested for this tenant.';
+        }
     }
 
     keys
