@@ -110,6 +110,11 @@ page 62003 "D4P BC Environment List"
                 field("Geo Name"; Rec."Geo Name")
                 {
                 }
+                field("Created At"; Rec.SystemCreatedAt)
+                {
+                    Caption = 'Created At';
+                    ToolTip = 'Specifies when the environment was added to the environment list.';
+                }
                 field("Web Client Login URL"; Rec."Web Client Login URL")
                 {
                     ExtendedDatatype = URL;

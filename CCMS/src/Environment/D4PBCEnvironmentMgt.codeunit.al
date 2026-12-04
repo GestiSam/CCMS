@@ -26,6 +26,7 @@ codeunit 62000 "D4P BC Environment Mgt"
     procedure GetEnvironmentsForTenant(var BCTenant: Record "D4P BC Tenant"; var ErrorMessage: Text) Success: Boolean
     var
         BCEnvironment: Record "D4P BC Environment";
+        EnvironmentsToFetchApps: List of [Text];
         EnvironmentsToRefreshUpdates: List of [Text];
         ReturnedEnvironmentNames: List of [Text];
         JsonArray: JsonArray;
@@ -73,6 +74,7 @@ codeunit 62000 "D4P BC Environment Mgt"
                         BCEnvironment.Name := CopyStr(EnvironmentName, 1, MaxStrLen(BCEnvironment.Name));
                         ApplyEnvironmentJson(JsonObjectLoop, BCEnvironment);
                         BCEnvironment.Insert();
+                        EnvironmentsToFetchApps.Add(BCEnvironment.Name);
                         EnvironmentsToRefreshUpdates.Add(BCEnvironment.Name);
                     end;
                 end;
@@ -80,6 +82,14 @@ codeunit 62000 "D4P BC Environment Mgt"
 
             DeleteEnvironmentsNotReturned(BCTenant, ReturnedEnvironmentNames);
             RefreshEnvironmentUpdates(BCTenant, EnvironmentsToRefreshUpdates);
+
+            foreach EnvironmentName in EnvironmentsToFetchApps do begin
+                BCEnvironment.Get(BCTenant."Customer No.", BCTenant."Tenant ID", EnvironmentName);
+                if not GetInstalledAppsForEnvironment(BCEnvironment, ErrorMessage) then begin
+                    SetEnvironmentFetchStatus(BCTenant, ErrorMessage);
+                    exit(false);
+                end;
+            end;
         end;
 
         SetEnvironmentFetchStatus(BCTenant, '');
