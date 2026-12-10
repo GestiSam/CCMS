@@ -305,6 +305,12 @@ codeunit 62000 "D4P BC Environment Mgt"
     procedure GetAllInstalledApps(ShowProgressDialog: Boolean)
     var
         BCEnvironment: Record "D4P BC Environment";
+    begin
+        GetInstalledAppsForEnvironments(BCEnvironment, ShowProgressDialog);
+    end;
+
+    procedure GetInstalledAppsForEnvironments(var BCEnvironment: Record "D4P BC Environment"; ShowProgressDialog: Boolean)
+    var
         ProgressDialog: Dialog;
         TotalCount, ProcessedCount, FailedCount : Integer;
         ErrorMessage: Text;
@@ -475,7 +481,17 @@ codeunit 62000 "D4P BC Environment Mgt"
             Error(FailedToFetchErr, Format(JsonResponse));
     end;
 
+    procedure RefreshEnvironmentVersionAndUpdates(var BCEnvironment: Record "D4P BC Environment")
+    begin
+        GetEnvironmentUpdates(BCEnvironment, false, true);
+    end;
+
     procedure GetEnvironmentUpdates(var BCEnvironment: Record "D4P BC Environment"; ShowMessage: Boolean)
+    begin
+        GetEnvironmentUpdates(BCEnvironment, ShowMessage, false);
+    end;
+
+    local procedure GetEnvironmentUpdates(var BCEnvironment: Record "D4P BC Environment"; ShowMessage: Boolean; RecheckVersion: Boolean)
     var
         BCTenant: Record "D4P BC Tenant";
         available: Boolean;
@@ -494,6 +510,8 @@ codeunit 62000 "D4P BC Environment Mgt"
         JsonTokenLoop: JsonToken;
         JsonValue: JsonValue;
         FailedToFetchErr: Label 'Failed to fetch environment updates: %1', Comment = '%1 = Error message';
+        UpdateStatusErr: Label 'Could not refresh update status for environment %1: %2', Comment = '%1 = Environment name, %2 = API error';
+        MissingUpdateStatusErr: Label 'The Admin Center API did not return update status for environment %1.', Comment = '%1 = Environment name';
         NoAvailableUpdatesMsg: Label 'No available updates found for the selected environment.';
         NoSelectedUpdateMsg: Label 'No selected update found for the selected environment.';
         SelectedUpdateVersionFetchedMsg: Label 'Selected update version %1 has been fetched successfully.', Comment = '%1 = Version number';
@@ -505,10 +523,12 @@ codeunit 62000 "D4P BC Environment Mgt"
     begin
         BCTenant.Get(BCEnvironment."Customer No.", BCEnvironment."Tenant ID");
 
-        // Call Admin API to get environment updates
-        Endpoint := '/applications/' + BCEnvironment."Application Family" + '/environments/' + BCEnvironment.Name + '/updates';
         AdminAPIClient.SetTenant(BCTenant);
-        if AdminAPIClient.Get(Endpoint, JsonResponse) then begin
+        Endpoint := '/applications/' + BCEnvironment."Application Family" + '/environments/' + BCEnvironment.Name;
+        if RecheckVersion then
+            RefreshCurrentVersion(BCEnvironment, Endpoint);
+
+        if AdminAPIClient.Get(Endpoint + '/updates', JsonResponse) then begin
             if JsonResponse.Get('value', JsonToken) then begin
                 JsonArray := JsonToken.AsArray();
                 targetVersion := '';
@@ -610,16 +630,59 @@ codeunit 62000 "D4P BC Environment Mgt"
                     BCEnvironment.Modify();
                     if ShowMessage then
                         Message(SelectedUpdateVersionFetchedMsg, targetVersion);
-                end else
+                end else begin
+                    if RecheckVersion then begin
+                        ClearEnvironmentUpdateFields(BCEnvironment);
+                        BCEnvironment.Modify();
+                    end;
                     if ShowMessage then
                         Message(NoSelectedUpdateMsg);
-            end
-            else
+                end;
+            end else begin
+                if RecheckVersion then
+                    Error(MissingUpdateStatusErr, BCEnvironment.Name);
                 if ShowMessage then
                     Message(NoAvailableUpdatesMsg);
-        end else
+            end;
+        end else begin
+            if RecheckVersion then
+                Error(UpdateStatusErr, BCEnvironment.Name, Format(JsonResponse));
             if ShowMessage then
                 Error(FailedToFetchErr, Format(JsonResponse));
+        end;
+    end;
+
+    local procedure RefreshCurrentVersion(var BCEnvironment: Record "D4P BC Environment"; Endpoint: Text)
+    var
+        Environments: JsonArray;
+        EnvironmentJson: JsonObject;
+        JsonResponse: JsonObject;
+        VersionDetails: JsonToken;
+        VersionToken: JsonToken;
+        FailedToFetchVersionErr: Label 'Could not fetch the current version for environment %1: %2', Comment = '%1 = Environment name, %2 = API error';
+        MissingVersionErr: Label 'The Admin Center API did not return a current version for environment %1.', Comment = '%1 = Environment name';
+        CurrentVersion: Text;
+    begin
+        if not AdminAPIClient.Get(Endpoint, JsonResponse) then
+            Error(FailedToFetchVersionErr, BCEnvironment.Name, Format(JsonResponse));
+
+        Environments := JsonResponse.GetArray('value', true);
+        if Environments.Count() <> 1 then
+            Error(MissingVersionErr, BCEnvironment.Name);
+
+        EnvironmentJson := Environments.GetObject(0);
+        if EnvironmentJson.Get('applicationVersion', VersionToken) then
+            if not VersionToken.AsValue().IsNull() then
+                CurrentVersion := VersionToken.AsValue().AsText();
+        if (CurrentVersion = '') and EnvironmentJson.Get('versionDetails', VersionDetails) then
+            if VersionDetails.IsObject() then
+                CurrentVersion := VersionDetails.AsObject().GetText('version', true);
+
+        if CurrentVersion = '' then
+            Error(MissingVersionErr, BCEnvironment.Name);
+
+        BCEnvironment."Current Version" := CurrentVersion;
+        BCEnvironment.UpdateEnvironmentVersion();
     end;
 
     procedure GetAllAvailableAppUpdates(ShowProgressDialog: Boolean)

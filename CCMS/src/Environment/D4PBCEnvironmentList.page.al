@@ -138,9 +138,9 @@ page 62003 "D4P BC Environment List"
         {
             action(GetEnvironments)
             {
-                Caption = 'Get';
+                Caption = 'Get Environments for Selected Customer';
                 Image = Refresh;
-                ToolTip = 'Get the list of environments.';
+                ToolTip = 'Get the list of environments for the tenant on the selected customer row.';
                 trigger OnAction()
                 var
                     BCTenant: Record "D4P BC Tenant";
@@ -204,54 +204,33 @@ page 62003 "D4P BC Environment List"
             }
             action(GetEnvironmentUpdateInfo)
             {
-                Caption = 'Get Updates';
+                Caption = 'Get All Updates';
                 Image = UpdateDescription;
-                ToolTip = 'Returns information about the available version updates for all environments in the list.';
+                ToolTip = 'Refresh the current version and update status for all environments in the current view.';
                 trigger OnAction()
                 var
                     BCEnvironment: Record "D4P BC Environment";
-                    BCTenant: Record "D4P BC Tenant";
-                    EnvironmentManagement: Codeunit "D4P BC Environment Mgt";
-                    ProgressDialog: Dialog;
-                    ProcessedCount: Integer;
-                    TotalCount: Integer;
-                    ConfirmMsg: Label 'This will get update information for %1 environment(s). Continue?', Comment = '%1 = Number of environments';
-                    NoEnvironmentsToUpdateMsg: Label 'No environments to update.';
-                    ProcessingMsg: Label 'Processing environment #1#### of #2#### @3@@@@@@@@@@@@@@@@@@@@@@@@', Comment = '%1 = index, %2 = total environments, %3 = Progress bar';
-                    SuccessMsg: Label 'Successfully processed %1 environment(s).', Comment = '%1 = Number of processed environments';
                 begin
-                    // Copy filter from current view
                     BCEnvironment.CopyFilters(Rec);
-                    TotalCount := BCEnvironment.Count();
-
-                    if TotalCount = 0 then
-                        Error(NoEnvironmentsToUpdateMsg);
-
-                    if not Confirm(ConfirmMsg, true, TotalCount) then
-                        exit;
-
-                    ProgressDialog.Open(ProcessingMsg);
-
-                    BCEnvironment.ReadIsolation := IsolationLevel::ReadUncommitted;
-                    if BCEnvironment.FindSet() then
-                        repeat
-                            ProcessedCount += 1;
-                            ProgressDialog.Update(1, ProcessedCount);
-                            ProgressDialog.Update(2, TotalCount);
-                            ProgressDialog.Update(3, Round(ProcessedCount / TotalCount * 10000, 1));
-
-                            if BCTenant.Get(BCEnvironment."Customer No.", BCEnvironment."Tenant ID") then
-                                EnvironmentManagement.GetEnvironmentUpdates(BCEnvironment, false);
-                        until BCEnvironment.Next() = 0;
-
-                    ProgressDialog.Close();
-                    Message(SuccessMsg, ProcessedCount);
-                    CurrPage.Update(false);
+                    RefreshEnvironmentUpdates(BCEnvironment);
+                end;
+            }
+            action(GetSelectedUpdates)
+            {
+                Caption = 'Get Selected Updates';
+                Image = UpdateDescription;
+                ToolTip = 'Refresh the current version and update status for the selected environments.';
+                trigger OnAction()
+                var
+                    SelectedEnvironment: Record "D4P BC Environment";
+                begin
+                    CurrPage.SetSelectionFilter(SelectedEnvironment);
+                    RefreshEnvironmentUpdates(SelectedEnvironment);
                 end;
             }
             action(RescheduleUpdates)
             {
-                Caption = 'Reschedule Updates';
+                Caption = 'Reschedule Selected Updates';
                 Image = Timesheet;
                 ToolTip = 'Select an update version and date to apply to all selected environments.';
                 trigger OnAction()
@@ -318,6 +297,31 @@ page 62003 "D4P BC Environment List"
                     CurrPage.Update(false);
                 end;
             }
+            action(GetSelectedApps)
+            {
+                Caption = 'Get Selected Apps';
+                Image = RefreshLines;
+                ToolTip = 'Refreshes the installed apps of the selected environments.';
+                trigger OnAction()
+                var
+                    SelectedEnvironment: Record "D4P BC Environment";
+                    EnvironmentManagement: Codeunit "D4P BC Environment Mgt";
+                    SelectedCount: Integer;
+                    NoEnvironmentsSelectedErr: Label 'Select at least one environment.';
+                    GetSelectedAppsQst: Label 'Refresh the installed apps of %1 selected environment(s)?', Comment = '%1 = Number of selected environments';
+                begin
+                    CurrPage.SetSelectionFilter(SelectedEnvironment);
+                    SelectedCount := SelectedEnvironment.Count();
+                    if SelectedCount = 0 then
+                        Error(NoEnvironmentsSelectedErr);
+
+                    if not Confirm(GetSelectedAppsQst, true, SelectedCount) then
+                        exit;
+
+                    EnvironmentManagement.GetInstalledAppsForEnvironments(SelectedEnvironment, true);
+                    CurrPage.Update(false);
+                end;
+            }
             action(CreateNewEnvironment)
             {
                 Caption = 'New';
@@ -336,7 +340,7 @@ page 62003 "D4P BC Environment List"
             }
             action(CopyEnvironment)
             {
-                Caption = 'Copy Environments';
+                Caption = 'Copy Selected Environments';
                 Image = Copy;
                 ToolTip = 'Creates a copy for each selected environment using the same new name and type.';
                 trigger OnAction()
@@ -629,16 +633,13 @@ page 62003 "D4P BC Environment List"
                 actionref(GetEnvironmentUpdateInfoPromoted; GetEnvironmentUpdateInfo)
                 {
                 }
+                actionref(GetSelectedUpdatesPromoted; GetSelectedUpdates)
+                {
+                }
                 actionref(RescheduleUpdatesPromoted; RescheduleUpdates)
                 {
                 }
-                actionref(CreateNewEnvironmentPromoted; CreateNewEnvironment)
-                {
-                }
                 actionref(CopyEnvironmentPromoted; CopyEnvironment)
-                {
-                }
-                actionref(RenameEnvironmentPromoted; RenameEnvironment)
                 {
                 }
             }
@@ -649,6 +650,9 @@ page 62003 "D4P BC Environment List"
                 {
                 }
                 actionref(GetAllAppsPromoted; GetAllApps)
+                {
+                }
+                actionref(GetSelectedAppsPromoted; GetSelectedApps)
                 {
                 }
                 actionref(InstallAppSourceAppPromoted; InstallAppSourceApp)
@@ -681,6 +685,12 @@ page 62003 "D4P BC Environment List"
                 {
                 }
                 actionref(OperationsPromoted; Operations)
+                {
+                }
+                actionref(CreateNewEnvironmentPromoted; CreateNewEnvironment)
+                {
+                }
+                actionref(RenameEnvironmentPromoted; RenameEnvironment)
                 {
                 }
                 actionref(DeleteAllFetchedPromoted; DeleteAllFetched)
@@ -745,5 +755,42 @@ page 62003 "D4P BC Environment List"
             StateStyleExpr := Format(PageStyle::Unfavorable)
         else
             StateStyleExpr := Format(PageStyle::Standard);
+    end;
+
+    local procedure RefreshEnvironmentUpdates(var BCEnvironment: Record "D4P BC Environment")
+    var
+        EnvironmentManagement: Codeunit "D4P BC Environment Mgt";
+        ProgressDialog: Dialog;
+        ProcessedCount: Integer;
+        TotalCount: Integer;
+        ConfirmMsg: Label 'This will refresh the current version and update status for %1 environment(s). Continue?', Comment = '%1 = Number of environments';
+        NoEnvironmentsToUpdateErr: Label 'No environments to update.';
+        ProcessingMsg: Label 'Processing environment #1#### of #2#### @3@@@@@@@@@@@@@@@@@@@@@@@@', Comment = '%1 = index, %2 = total environments, %3 = Progress bar';
+        SuccessMsg: Label 'Successfully processed %1 environment(s).', Comment = '%1 = Number of processed environments';
+    begin
+        TotalCount := BCEnvironment.Count();
+        if TotalCount = 0 then
+            Error(NoEnvironmentsToUpdateErr);
+
+        if not Confirm(ConfirmMsg, true, TotalCount) then
+            exit;
+
+        ProgressDialog.Open(ProcessingMsg);
+        ProgressDialog.Update(2, TotalCount);
+
+        BCEnvironment.SetCurrentKey("Customer No.", "Tenant ID", Name);
+        BCEnvironment.Ascending(true);
+        BCEnvironment.ReadIsolation := IsolationLevel::ReadUncommitted;
+        if BCEnvironment.FindSet() then
+            repeat
+                ProcessedCount += 1;
+                ProgressDialog.Update(1, ProcessedCount);
+                ProgressDialog.Update(3, Round(ProcessedCount / TotalCount * 10000, 1));
+                EnvironmentManagement.RefreshEnvironmentVersionAndUpdates(BCEnvironment);
+            until BCEnvironment.Next() = 0;
+
+        ProgressDialog.Close();
+        Message(SuccessMsg, ProcessedCount);
+        CurrPage.Update(false);
     end;
 }
