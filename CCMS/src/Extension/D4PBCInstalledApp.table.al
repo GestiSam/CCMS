@@ -90,6 +90,14 @@ table 62003 "D4P BC Installed App"
             Caption = 'Environment Type';
             ToolTip = 'Specifies the type of the environment where the app is installed.';
         }
+        field(17; "Customer Name"; Text[100])
+        {
+            CalcFormula = lookup("D4P BC Customer".Name where("No." = field("Customer No.")));
+            Caption = 'Customer Name';
+            Editable = false;
+            FieldClass = FlowField;
+            ToolTip = 'Specifies the name of the customer associated with the installed app.';
+        }
     }
 
     keys

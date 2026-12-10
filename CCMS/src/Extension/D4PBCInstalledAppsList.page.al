@@ -55,7 +55,7 @@ page 62008 "D4P BC Installed Apps List"
                 field("Environment Name"; Rec."Environment Name")
                 {
                 }
-                field("App ID"; Rec."App ID")
+                field("Customer Name"; Rec."Customer Name")
                 {
                 }
                 field("Customer No."; Rec."Customer No.")
