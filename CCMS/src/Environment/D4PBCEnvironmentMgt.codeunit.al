@@ -657,6 +657,8 @@ codeunit 62000 "D4P BC Environment Mgt"
         Environments: JsonArray;
         EnvironmentJson: JsonObject;
         JsonResponse: JsonObject;
+        EnvironmentsToken: JsonToken;
+        EnvironmentToken: JsonToken;
         VersionDetails: JsonToken;
         VersionToken: JsonToken;
         FailedToFetchVersionErr: Label 'Could not fetch the current version for environment %1: %2', Comment = '%1 = Environment name, %2 = API error';
@@ -666,14 +668,25 @@ codeunit 62000 "D4P BC Environment Mgt"
         if not AdminAPIClient.Get(Endpoint, JsonResponse) then
             Error(FailedToFetchVersionErr, BCEnvironment.Name, Format(JsonResponse));
 
-        Environments := JsonResponse.GetArray('value', true);
-        if Environments.Count() <> 1 then
-            Error(MissingVersionErr, BCEnvironment.Name);
+        EnvironmentJson := JsonResponse;
+        if JsonResponse.Get('value', EnvironmentsToken) then begin
+            if not EnvironmentsToken.IsArray() then
+                Error(MissingVersionErr, BCEnvironment.Name);
 
-        EnvironmentJson := Environments.GetObject(0);
+            Environments := EnvironmentsToken.AsArray();
+            if Environments.Count() <> 1 then
+                Error(MissingVersionErr, BCEnvironment.Name);
+
+            Environments.Get(0, EnvironmentToken);
+            if not EnvironmentToken.IsObject() then
+                Error(MissingVersionErr, BCEnvironment.Name);
+            EnvironmentJson := EnvironmentToken.AsObject();
+        end;
+
         if EnvironmentJson.Get('applicationVersion', VersionToken) then
-            if not VersionToken.AsValue().IsNull() then
-                CurrentVersion := VersionToken.AsValue().AsText();
+            if VersionToken.IsValue() then
+                if not VersionToken.AsValue().IsNull() then
+                    CurrentVersion := VersionToken.AsValue().AsText();
         if (CurrentVersion = '') and EnvironmentJson.Get('versionDetails', VersionDetails) then
             if VersionDetails.IsObject() then
                 CurrentVersion := VersionDetails.AsObject().GetText('version', true);
