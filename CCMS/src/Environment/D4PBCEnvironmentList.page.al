@@ -265,6 +265,8 @@ page 62003 "D4P BC Environment List"
                         Error(NoUpdatesAvailableErr, FirstEnvironment.Name);
 
                     UpdateSelectionDialog.SetData(TempAvailableUpdate);
+                    // The list is not editable, and a dialog opened from it would inherit that
+                    UpdateSelectionDialog.Editable(true);
                     if UpdateSelectionDialog.RunModal() <> Action::OK then
                         exit;
 

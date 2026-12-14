@@ -375,6 +375,8 @@ page 62004 "D4P BC Environment Card"
 
                     // Pass data to selection dialog and show it
                     UpdateSelectionDialog.SetData(TempAvailableUpdate);
+                    // Keep the dialog editable even when the card is opened in view mode
+                    UpdateSelectionDialog.Editable(true);
                     if UpdateSelectionDialog.RunModal() = Action::OK then begin
                         UpdateSelectionDialog.GetSelectedVersion(TargetVersion, SelectedDate, ExpectedMonth, ExpectedYear);
                         EnvironmentManagement.SelectTargetVersion(Rec, TargetVersion, SelectedDate, ExpectedMonth, ExpectedYear);
