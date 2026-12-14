@@ -1181,7 +1181,9 @@ codeunit 62000 "D4P BC Environment Mgt"
         DateOutsideRangeErr: Label 'Selected date %1 is later than the latest selectable date %2 for environment %3.', Comment = '%1 = Selected date, %2 = Latest selectable date, %3 = Environment Name';
         DateTooEarlyErr: Label 'Selected date cannot be earlier than the current date.';
         ExpectedAvailabilityMismatchErr: Label 'Update version %1 has a different expected availability for environment %2.', Comment = '%1 = Target version, %2 = Environment Name';
-        ProcessingMsg: Label 'Processing environment #1#### of #2####: #3####################', Comment = '%1 = Index, %2 = Total environments, %3 = Environment name';
+        ProcessingMsg: Label '#1################################\Environment #2#### of #3####: #4#############################', Comment = '%1 = Phase, %2 = Index, %3 = Total environments, %4 = Environment name';
+        ValidatingMsg: Label 'Step 1 of 2: Checking schedules';
+        ApplyingMsg: Label 'Step 2 of 2: Applying schedules';
         SuccessMsg: Label 'Update version %1 was applied to %2 environment(s).', Comment = '%1 = Target version, %2 = Number of successful environments';
         PartialSuccessMsg: Label 'Update version %1 was applied to %2 environment(s); %3 failed: %4', Comment = '%1 = Target version, %2 = Number of successful environments, %3 = Number of failed environments, %4 = Failure details';
     begin
@@ -1193,8 +1195,14 @@ codeunit 62000 "D4P BC Environment Mgt"
             Error(DateTooEarlyErr);
 
         // Validate the common choice against every environment before changing any of them.
+        ProgressDialog.Open(ProcessingMsg);
+        ProgressDialog.Update(1, ValidatingMsg);
+        ProgressDialog.Update(3, TotalCount);
         if BCEnvironment.FindSet() then
             repeat
+                ProcessedCount += 1;
+                ProgressDialog.Update(2, ProcessedCount);
+                ProgressDialog.Update(4, BCEnvironment.Name);
                 GetAvailableUpdates(BCEnvironment, TempAvailableUpdate, false);
                 TempAvailableUpdate.SetRange("Target Version", TargetVersion);
                 if not TempAvailableUpdate.FindFirst() then
@@ -1212,13 +1220,13 @@ codeunit 62000 "D4P BC Environment Mgt"
                         Error(ExpectedAvailabilityMismatchErr, TargetVersion, BCEnvironment.Name);
             until BCEnvironment.Next() = 0;
 
-        ProgressDialog.Open(ProcessingMsg);
+        ProcessedCount := 0;
+        ProgressDialog.Update(1, ApplyingMsg);
         if BCEnvironment.FindSet() then
             repeat
                 ProcessedCount += 1;
-                ProgressDialog.Update(1, ProcessedCount);
-                ProgressDialog.Update(2, TotalCount);
-                ProgressDialog.Update(3, BCEnvironment.Name);
+                ProgressDialog.Update(2, ProcessedCount);
+                ProgressDialog.Update(4, BCEnvironment.Name);
 
                 if TryPatchTargetVersion(BCEnvironment, TargetVersion, SelectedDate) then begin
                     UpdateTargetVersionRecord(BCEnvironment, TargetVersion, SelectedDate, ExpectedMonth, ExpectedYear);
