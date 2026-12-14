@@ -443,17 +443,28 @@ page 62003 "D4P BC Environment List"
             {
                 Caption = 'Delete Selected';
                 Image = Delete;
-                ToolTip = 'Delete selected non-production environment records and related data from the local database. Production environments are skipped.';
+                ToolTip = 'Delete selected non-production environments from Business Central and remove their local data. Production environments are skipped.';
                 trigger OnAction()
                 var
                     Environment: Record "D4P BC Environment";
+                    BCTenant: Record "D4P BC Tenant";
                     EnvironmentHelper: Codeunit "D4P BC Environment Helper";
+                    EnvironmentManagement: Codeunit "D4P BC Environment Mgt";
+                    ProgressDialog: Dialog;
+                    DeletedCount: Integer;
+                    FailedCount: Integer;
+                    ProcessedCount: Integer;
                     RecordCount: Integer;
                     SelectedCount: Integer;
-                    DeleteQst: Label 'Are you sure you want to delete %1 selected environment record(s) and all related data from the local database?\This will NOT delete the actual environments in Business Central.', Comment = '%1 = Number of selected records';
-                    DeleteSkipProductionQst: Label '%1 Production environment(s) will be skipped.\\Are you sure you want to delete the other %2 selected environment record(s) and all related data from the local database?\This will NOT delete the actual environments in Business Central.', Comment = '%1 = Number of skipped Production records, %2 = Number of records to delete';
+                    ErrorMessage: Text;
+                    FailureDetails: TextBuilder;
+                    FailureLineTxt: Label '\%1: %2', Comment = '%1 = Environment Name, %2 = Error message';
+                    DeleteQst: Label 'Are you sure you want to delete %1 selected environment(s) from Business Central and all related local data?', Comment = '%1 = Number of selected records';
+                    DeleteSkipProductionQst: Label '%1 Production environment(s) will be skipped.\\Are you sure you want to delete the other %2 selected environment(s) from Business Central and all related local data?', Comment = '%1 = Number of skipped Production records, %2 = Number of records to delete';
                     OnlyProductionSelectedErr: Label 'Production environments cannot be deleted with this action. Select at least one non-production environment.';
-                    EnvironmentRecordsDeletedMsg: Label '%1 environment record(s) and related data deleted from local database.', Comment = '%1 = Number of deleted records';
+                    ProcessingMsg: Label 'Deleting environment #1#### of #2#### @3@@@@@@@@@@@@@@@@@@@@@@@@\Environment: #4####################', Comment = '%1 = Processed count, %2 = Total environments, %3 = Progress bar, %4 = Environment name';
+                    EnvironmentsDeletedMsg: Label '%1 environment(s) marked for deletion in Business Central and removed from local data.', Comment = '%1 = Number of deleted environments';
+                    CompletedWithErrorsMsg: Label '%1 of %2 environment(s) marked for deletion. %3 failed.%4', Comment = '%1 = Deleted count, %2 = Total count, %3 = Failed count, %4 = Failure details';
                 begin
                     CurrPage.SetSelectionFilter(Environment);
                     SelectedCount := Environment.Count();
@@ -472,13 +483,40 @@ page 62003 "D4P BC Environment List"
                         if not Confirm(DeleteQst, false, RecordCount) then
                             exit;
 
-                    if Environment.FindSet() then
+                    if GuiAllowed then begin
+                        ProgressDialog.Open(ProcessingMsg);
+                        ProgressDialog.Update(2, RecordCount);
+                    end;
+
+                    if Environment.FindSet() then begin
                         repeat
-                            EnvironmentHelper.DeleteLocalEnvironmentData(Environment);
-                            Commit(); // Write changes so we keep each deletion even if something fails
+                            ProcessedCount += 1;
+                            if GuiAllowed then begin
+                                ProgressDialog.Update(1, ProcessedCount);
+                                ProgressDialog.Update(3, Round(ProcessedCount / RecordCount * 10000, 1));
+                                ProgressDialog.Update(4, Environment.Name);
+                            end;
+
+                            BCTenant.Get(Environment."Customer No.", Environment."Tenant ID");
+                            if EnvironmentManagement.TryDeleteBCEnvironment(BCTenant, Environment.Name, ErrorMessage) then begin
+                                EnvironmentHelper.DeleteLocalEnvironmentData(Environment);
+                                DeletedCount += 1;
+                                Commit();
+                            end else begin
+                                FailedCount += 1;
+                                FailureDetails.Append(StrSubstNo(FailureLineTxt, Environment.Name, ErrorMessage));
+                            end;
                         until Environment.Next() = 0;
+                    end;
+
+                    if GuiAllowed then
+                        ProgressDialog.Close();
+
                     CurrPage.Update(false);
-                    Message(EnvironmentRecordsDeletedMsg, RecordCount);
+                    if FailedCount > 0 then
+                        Message(CompletedWithErrorsMsg, DeletedCount, RecordCount, FailedCount, FailureDetails.ToText())
+                    else
+                        Message(EnvironmentsDeletedMsg, DeletedCount);
                 end;
             }
         }

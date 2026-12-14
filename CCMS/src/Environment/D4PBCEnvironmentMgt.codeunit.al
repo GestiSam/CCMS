@@ -1002,14 +1002,36 @@ codeunit 62000 "D4P BC Environment Mgt"
     var
         EnvironmentMarkedForDeletionMsg: Label 'Environment %1 successfully marked for deletion.', Comment = '%1 = Environment Name';
         FailedToDeleteErr: Label 'Failed to delete environment: %1', Comment = '%1 = Error message';
-        ResponseText: Text;
+        ErrorMessage: Text;
     begin
-        AdminAPIClient.SetTenant(BCTenant);
-        if not AdminAPIClient.Delete(
-            '/applications/businesscentral/environments/' + EnvironmentName, ResponseText) then
-            Error(FailedToDeleteErr, ResponseText);
+        if not TryDeleteBCEnvironment(BCTenant, EnvironmentName, ErrorMessage) then
+            Error(FailedToDeleteErr, ErrorMessage);
 
         Message(EnvironmentMarkedForDeletionMsg, EnvironmentName);
+    end;
+
+    /// <summary>
+    /// Marks a non-production environment for deletion through the Admin API without raising an error on an unsuccessful response.
+    /// </summary>
+    procedure TryDeleteBCEnvironment(var BCTenant: Record "D4P BC Tenant"; EnvironmentName: Text[100]; var ErrorMessage: Text): Boolean
+    var
+        BCEnvironment: Record "D4P BC Environment";
+        EnvironmentNotFoundErr: Label 'Environment %1 was not found for this tenant and cannot be deleted.', Comment = '%1 = Environment Name';
+        ProductionDeleteErr: Label 'Production environments cannot be deleted.';
+    begin
+        if not BCEnvironment.Get(BCTenant."Customer No.", BCTenant."Tenant ID", EnvironmentName) then begin
+            ErrorMessage := StrSubstNo(EnvironmentNotFoundErr, EnvironmentName);
+            exit(false);
+        end;
+
+        if BCEnvironment.Type = 'Production' then begin
+            ErrorMessage := ProductionDeleteErr;
+            exit(false);
+        end;
+
+        AdminAPIClient.SetTenant(BCTenant);
+        exit(AdminAPIClient.Delete(
+            '/applications/businesscentral/environments/' + EnvironmentName, ErrorMessage));
     end;
 
     procedure GetAvailableUpdates(var BCEnvironment: Record "D4P BC Environment"; var TempAvailableUpdate: Record "D4P BC Available Update" temporary; ShowProgressDialog: Boolean)
