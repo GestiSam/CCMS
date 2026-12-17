@@ -1,6 +1,7 @@
 namespace D4P.CCMS.Customer;
 
 using D4P.CCMS.Environment;
+using D4P.CCMS.Extension;
 using D4P.CCMS.Setup;
 using D4P.CCMS.Tenant;
 using D4P.CCMS.PartnerCenter;
@@ -207,6 +208,23 @@ table 62000 "D4P BC Customer"
             exit;
         BCEnvironment.SetRange("Customer No.", "No.");
         BCEnvironment.ModifyAll("Sorting Customer Name", Name);
+    end;
+
+    trigger OnDelete()
+    var
+        InstalledApp: Record "D4P BC Installed App";
+        BCEnvironment: Record "D4P BC Environment";
+        BCTenant: Record "D4P BC Tenant";
+    begin
+        if Rec.IsTemporary() then
+            exit;
+
+        InstalledApp.SetRange("Customer No.", "No.");
+        InstalledApp.DeleteAll();
+        BCEnvironment.SetRange("Customer No.", "No.");
+        BCEnvironment.DeleteAll();
+        BCTenant.SetRange("Customer No.", "No.");
+        BCTenant.DeleteAll();
     end;
 
     var
